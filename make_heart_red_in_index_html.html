@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Coded Lilies — Generative Light-Painting Art</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #030305;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .serif-quote {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+        }
+        /* Subtle glassmorphic UI panel */
+        .glass-panel {
+            background: rgba(12, 12, 18, 0.65);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
+        }
+        .text-glow {
+            text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95), 0 0 24px rgba(255, 180, 220, 0.45);
+        }
+        .heart-red {
+            color: #ff2a55;
+            text-shadow: 0 0 14px rgba(255, 42, 85, 0.8), 0 2px 12px rgba(0, 0, 0, 0.95);
+        }
+    </style>
+</head>
+<body>
+    <!-- Fullscreen Generative Art Canvas -->
+    <canvas id="artCanvas"></canvas>
+
+    <!-- Poetic Quote Overlay (Positioned cleanly off the flowers, toggleable) -->
+    <div id="captionContainer" class="pointer-events-none fixed inset-x-0 top-5 sm:inset-auto sm:top-8 sm:left-8 md:top-10 md:left-10 flex flex-col items-center sm:items-start justify-start z-10 px-6 sm:px-0 transition-opacity duration-700 opacity-100">
+        <div id="captionText" class="serif-quote text-center sm:text-left text-white/95 text-2xl sm:text-3xl md:text-4xl font-normal tracking-wide leading-snug text-glow max-w-xs sm:max-w-sm transition-all duration-500">
+            Mine<span class="heart-red">❤</span>?<br>
+            <span class="italic font-normal text-white/90"></span>
+        </div>
+    </div>
+
+    <!-- Custom Text Modal (Hidden by default) -->
+    <div id="customTextModal" class="fixed inset-0 z-30 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass-panel rounded-2xl p-5 w-full max-w-sm border border-white/15">
+            <h3 class="text-sm font-medium text-white/90 mb-1">Custom Dedication / Caption</h3>
+            <p class="text-xs text-white/50 mb-3">Personalize the floating message over your coded bouquet.</p>
+            <textarea id="customTextInput" rows="2" maxlength="90"
+                class="w-full rounded-xl bg-black/60 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-pink-400/60 resize-none"
+                placeholder="Write a poetic line...">Who needs flowers?&#10;If you can code them!</textarea>
+            <div class="flex justify-end gap-2 mt-4">
+                <button id="cancelTextBtn" class="px-3.5 py-1.5 rounded-lg text-xs text-white/60 hover:text-white hover:bg-white/5 transition">Cancel</button>
+                <button id="saveTextBtn" class="px-4 py-1.5 rounded-lg text-xs font-medium bg-pink-500/80 hover:bg-pink-500 text-white transition shadow-lg shadow-pink-500/20">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Minimalist Floating Bottom Controls -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-auto max-w-[95vw]">
+        <!-- Expandable Control Bar -->
+        <div id="controlBar" class="glass-panel rounded-full px-3 py-2 flex items-center gap-1.5 sm:gap-2.5 transition-all duration-300">
+            <!-- Re-bloom Button -->
+            <button id="rebloomBtn" title="Replay generative bloom"
+                class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/90 hover:text-white bg-white/10 hover:bg-white/15 active:scale-95 transition cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-pink-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                    <path d="M3 3v5h5"/>
+                </svg>
+                <span>Re-bloom</span>
+            </button>
+
+            <div class="h-4 w-[1px] bg-white/15"></div>
+
+            <!-- Color Palette Swatches -->
+            <div class="flex items-center gap-1.5 px-1" role="group" aria-label="Color Palettes">
+                <button data-palette="stargazer" title="Stargazer Pink & Lime"
+                    class="palette-btn w-5 h-5 rounded-full ring-2 ring-white scale-110 transition-all cursor-pointer relative overflow-hidden"
+                    style="background: radial-gradient(circle at 35% 35%, #a3e635 0%, #e11d74 55%, #4c0519 100%);"></button>
+                <button data-palette="cyan" title="Electric Cyan & Violet"
+                    class="palette-btn w-5 h-5 rounded-full opacity-70 hover:opacity-100 transition-all cursor-pointer"
+                    style="background: radial-gradient(circle at 35% 35%, #67e8f9 0%, #7c3aed 55%, #1e1b4b 100%);"></button>
+                <button data-palette="sunset" title="Golden Sunset & Amber"
+                    class="palette-btn w-5 h-5 rounded-full opacity-70 hover:opacity-100 transition-all cursor-pointer"
+                    style="background: radial-gradient(circle at 35% 35%, #fef08a 0%, #f97316 55%, #450a0a 100%);"></button>
+                <button data-palette="ghost" title="Ghost Silver & Ice"
+                    class="palette-btn w-5 h-5 rounded-full opacity-70 hover:opacity-100 transition-all cursor-pointer"
+                    style="background: radial-gradient(circle at 35% 35%, #ffffff 0%, #94a3b8 55%, #0f172a 100%);"></button>
+            </div>
+
+            <div class="h-4 w-[1px] bg-white/15"></div>
+
+            <!-- Toggle Caption Visibility -->
+            <button id="toggleCaptionBtn" title="Toggle poetic text"
+                class="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer">
+                <svg id="eyeIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span class="hidden sm:inline">Text</span>
+            </button>
+
+            <!-- Edit Caption Text -->
+            <button id="editCaptionBtn" title="Edit custom message"
+                class="p-1.5 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Generative Silk-Fiber Lilies (Light-Painting Botanical Simulation)
+         *
+         * Architecture:
+         * 1. Deterministic PRNG so every flower's structural DNA (petals, freckles, edge cilia, silk webs)
+         *    is rich and repeatable while breathing smoothly in real time.
+         * 2. Multi-layered offscreen static/semi-static rendering + real-time dynamic fiber & particle layer
+         *    so thousands of fine silk threads, stippled speckles, luminous edge halos, and horizontal
+         *    light-web threads render at 60 FPS even on mobile devices.
+         * 3. Interactive force-field: cursor/touch gently parts and illuminates the fuzzy halo cilia
+         *    and releases floating golden pollen sparkles.
+         */
+
+        const canvas = document.getElementById('artCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+
+        // Offscreen buffer for the dense stippled/fibrous petal body & stems (re-rendered smoothly during bloom)
+        const bodyCanvas = document.createElement('canvas');
+        const bodyCtx = bodyCanvas.getContext('2d');
+
+        // Color Palettes matching the viral coded flower aesthetic
+        const PALETTES = {
+            stargazer: {
+                name: 'Stargazer Pink & Lime',
+                bg: '#030305',
+                petalBase: '#4a061e',
+                petalMid: '#be185d',
+                petalBright: '#f43f8e',
+                petalHighlight: '#fda4cf',
+                throatCore: '#84cc16',      // Chartreuse / lime-green throat
+                throatGlow: '#bef264',
+                freckle: '#2a020d',
+                haloEdge: 'rgba(255, 228, 242, ',
+                ciliaColor: 'rgba(255, 215, 238, ',
+                webThread: 'rgba(245, 220, 235, ',
+                anther: '#f97316',
+                antherGlow: '#fde047',
+                filament: '#a3e635',
+                stemDark: '#0b2914',
+                stemMid: '#1e5628',
+                stemLight: '#65a30d',
+                pollen: '#fde047'
+            },
+            cyan: {
+                name: 'Electric Cyan & Violet',
+                bg: '#030306',
+                petalBase: '#1e1042',
+                petalMid: '#6d28d9',
+                petalBright: '#a855f7',
+                petalHighlight: '#e9d5ff',
+                throatCore: '#06b6d4',
+                throatGlow: '#67e8f9',
+                freckle: '#0f0524',
+                haloEdge: 'rgba(216, 248, 255, ',
+                ciliaColor: 'rgba(190, 240, 255, ',
+                webThread: 'rgba(210, 230, 255, ',
+                anther: '#38bdf8',
+                antherGlow: '#e0f2fe',
+                filament: '#22d3ee',
+                stemDark: '#082026',
+                stemMid: '#114b5f',
+                stemLight: '#2dd4bf',
+                pollen: '#67e8f9'
+            },
+            sunset: {
+                name: 'Golden Sunset & Amber',
+                bg: '#040303',
+                petalBase: '#450a0a',
+                petalMid: '#c2410c',
+                petalBright: '#f97316',
+                petalHighlight: '#fed7aa',
+                throatCore: '#eab308',
+                throatGlow: '#fef08a',
+                freckle: '#290505',
+                haloEdge: 'rgba(255, 243, 214, ',
+                ciliaColor: 'rgba(255, 232, 190, ',
+                webThread: 'rgba(255, 235, 205, ',
+                anther: '#ef4444',
+                antherGlow: '#fef08a',
+                filament: '#facc15',
+                stemDark: '#1f1d0b',
+                stemMid: '#4d4414',
+                stemLight: '#a39122',
+                pollen: '#fef08a'
+            },
+            ghost: {
+                name: 'Ghost Silver & Ice',
+                bg: '#020204',
+                petalBase: '#18181b',
+                petalMid: '#52525b',
+                petalBright: '#a1a1aa',
+                petalHighlight: '#f4f4f5',
+                throatCore: '#cbd5e1',
+                throatGlow: '#ffffff',
+                freckle: '#09090b',
+                haloEdge: 'rgba(255, 255, 255, ',
+                ciliaColor: 'rgba(240, 244, 255, ',
+                webThread: 'rgba(235, 240, 255, ',
+                anther: '#e2e8f0',
+                antherGlow: '#ffffff',
+                filament: '#94a3b8',
+                stemDark: '#111317',
+                stemMid: '#272b33',
+                stemLight: '#64748b',
+                pollen: '#ffffff'
+            }
+        };
+
+        let currentPaletteKey = 'stargazer';
+        let palette = PALETTES[currentPaletteKey];
+
+        // Viewport & DPI State
+        let width = 0;
+        let height = 0;
+        let dpr = 1;
+        let bouquetScale = 1;
+        let bouquetCenterX = 0;
+        let bouquetCenterY = 0;
+
+        // Animation & Bloom State
+        let bloomProgress = 0;       // 0 -> 1 over ~3.2 seconds
+        let bloomStartTime = 0;
+        const BLOOM_DURATION = 3400; // ms
+        let lastBakedStep = -1;
+
+        // Pointer Interaction State
+        const pointer = {
+            x: -9999,
+            y: -9999,
+            vx: 0,
+            vy: 0,
+            active: false,
+            lastSpawn: 0
+        };
+
+        // Floating Pollen & Light Motes
+        const particles = [];
+
+        // Seeded Random Generator (Mulberry32) for consistent organic structure
+        function createRNG(seed) {
+            let a = seed >>> 0;
+            return function() {
+                a |= 0;
+                a = a + 0x6D2B79F5 | 0;
+                let t = Math.imul(a ^ a >>> 15, 1 | a);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+
+        // Botanical Bouquet Architecture (mirrors the composition in the screenshot)
+        let bouquetData = {
+            stems: [],
+            leaves: [],
+            buds: [],
+            flowers: [],
+            silkWebs: []
+        };
+
+        /**
+         * Builds the mathematical geometry, fibrous paths, freckles, and fuzzy edge cilia
+         * for the 3 overlapping Stargazer lilies, buds, stems, and cross-petal silk threads.
+         */
+        function buildBouquetGeometry() {
+            const rng = createRNG(20261203);
+            bouquetData = {
+                stems: [],
+                leaves: [],
+                buds: [],
+                flowers: [],
+                silkWebs: []
+            };
+
+            // Normalized bouquet coordinate space: [-240..240] X, [-400..400] Y
+            // Base stem origin near bottom center (15, 360)
+            const baseOrigin = { x: 12, y: 365 };
+
+            // 1. Stems (curved cubic beziers)
+            bouquetData.stems = [
+                // Stem to Top-Left Flower
+                {
+                    p0: { x: baseOrigin.x, y: baseOrigin.y },
+                    p1: { x: -10, y: 180 },
+                    p2: { x: -65, y: 20 },
+                    p3: { x: -82, y: -125 },
+                    thickness: 6.5,
+                    swayPhase: 0.2
+                },
+                // Stem to Mid-Right Flower
+                {
+                    p0: { x: baseOrigin.x, y: baseOrigin.y },
+                    p1: { x: 25, y: 200 },
+                    p2: { x: 45, y: 80 },
+                    p3: { x: 58, y: -45 },
+                    thickness: 7.0,
+                    swayPhase: 1.1
+                },
+                // Stem to Bottom-Left Flower
+                {
+                    p0: { x: baseOrigin.x, y: baseOrigin.y },
+                    p1: { x: -5, y: 260 },
+                    p2: { x: -45, y: 195 },
+                    p3: { x: -72, y: 135 },
+                    thickness: 6.0,
+                    swayPhase: 2.0
+                },
+                // Stem to Top Green Lily Bud
+                {
+                    p0: { x: baseOrigin.x, y: baseOrigin.y },
+                    p1: { x: 18, y: 120 },
+                    p2: { x: 28, y: -90 },
+                    p3: { x: 32, y: -235 },
+                    thickness: 4.8,
+                    swayPhase: 0.7
+                },
+                // Stem to Lower-Right Drooping Bud
+                {
+                    p0: { x: baseOrigin.x + 4, y: baseOrigin.y - 20 },
+                    p1: { x: 42, y: 230 },
+                    p2: { x: 82, y: 160 },
+                    p3: { x: 112, y: 135 },
+                    thickness: 4.5,
+                    swayPhase: 1.7
+                }
+            ];
+
+            // 2. Pointed Lily Leaves along the stems
+            const leafConfigs = [
+                { x: 10, y: 275, angle: -0.75, len: 105, width: 22, swayPhase: 0.5 },
+                { x: 14, y: 245, angle: 0.65, len: 115, width: 24, swayPhase: 1.4 },
+                { x: -18, y: 165, angle: -2.25, len: 95, width: 20, swayPhase: 2.1 },
+                { x: 26, y: 130, angle: 0.52, len: 90, width: 19, swayPhase: 0.9 },
+                { x: -35, y: 40, angle: -2.55, len: 88, width: 18, swayPhase: 1.8 }
+            ];
+
+            leafConfigs.forEach(cfg => {
+                bouquetData.leaves.push(generateBladeStructure(cfg, rng, true));
+            });
+
+            // 3. Unopened / Semi-open Lily Buds (Top tall bud & Lower-right drooping bud)
+            const budConfigs = [
+                // Top vertical chartreuse-green bud
+                { x: 32, y: -235, angle: -1.42, len: 118, width: 28, isBud: true, swayPhase: 0.7, tint: 'green' },
+                // Lower-right drooping speckled bud
+                { x: 112, y: 135, angle: 1.28, len: 108, width: 34, isBud: true, swayPhase: 1.7, tint: 'blush' }
+            ];
+
+            budConfigs.forEach(cfg => {
+                bouquetData.buds.push(generateBladeStructure(cfg, rng, false));
+            });
+
+            // 4. Three Main Lush Stargazer Lilies
+            const flowerConfigs = [
+                // Flower 1: Top-Left (facing slightly left-upward)
+                {
+                    id: 0,
+                    x: -82,
+                    y: -125,
+                    scale: 0.96,
+                    rotation: -0.25,
+                    swayPhase: 0.2,
+                    bloomDelay: 0.0,
+                    petals: [
+                        { angle: -1.65, len: 148, width: 54, curve: -0.14, layer: 0 },
+                        { angle: -0.58, len: 142, width: 52, curve: 0.16, layer: 0 },
+                        { angle: 0.45,  len: 136, width: 50, curve: 0.12, layer: 0 },
+                        { angle: 1.48,  len: 144, width: 52, curve: -0.12, layer: 1 },
+                        { angle: 2.45,  len: 138, width: 50, curve: 0.15, layer: 1 },
+                        { angle: -2.65, len: 145, width: 53, curve: -0.16, layer: 1 }
+                    ],
+                    stamenAngle: -2.45,
+                    stamenSpread: 0.55
+                },
+                // Flower 2: Center-Right (largest, prominent, facing slightly right)
+                {
+                    id: 1,
+                    x: 58,
+                    y: -45,
+                    scale: 1.08,
+                    rotation: 0.18,
+                    swayPhase: 1.1,
+                    bloomDelay: 0.12,
+                    petals: [
+                        { angle: -1.62, len: 162, width: 58, curve: 0.12, layer: 0 },
+                        { angle: -0.55, len: 152, width: 55, curve: -0.14, layer: 0 },
+                        { angle: 0.48,  len: 156, width: 56, curve: 0.15, layer: 0 },
+                        { angle: 1.55,  len: 158, width: 56, curve: -0.10, layer: 1 },
+                        { angle: 2.55,  len: 146, width: 52, curve: 0.14, layer: 1 },
+                        { angle: -2.68, len: 154, width: 55, curve: -0.15, layer: 1 }
+                    ],
+                    stamenAngle: 0.18,
+                    stamenSpread: 0.62
+                },
+                // Flower 3: Bottom-Left (facing left-downward)
+                {
+                    id: 2,
+                    x: -72,
+                    y: 135,
+                    scale: 0.98,
+                    rotation: -0.35,
+                    swayPhase: 2.0,
+                    bloomDelay: 0.22,
+                    petals: [
+                        { angle: -1.45, len: 145, width: 52, curve: -0.15, layer: 0 },
+                        { angle: -0.42, len: 148, width: 54, curve: 0.12, layer: 0 },
+                        { angle: 0.62,  len: 138, width: 50, curve: 0.16, layer: 0 },
+                        { angle: 1.68,  len: 142, width: 52, curve: -0.14, layer: 1 },
+                        { angle: 2.68,  len: 148, width: 54, curve: 0.12, layer: 1 },
+                        { angle: -2.55, len: 140, width: 50, curve: -0.12, layer: 1 }
+                    ],
+                    stamenAngle: 2.65,
+                    stamenSpread: 0.58
+                }
+            ];
+
+            flowerConfigs.forEach(fCfg => {
+                const flower = {
+                    ...fCfg,
+                    builtPetals: [],
+                    stamens: []
+                };
+
+                // Generate each petal's silk-thread fibers, stipples, freckles, and fuzzy edge cilia
+                fCfg.petals.forEach((pCfg, pIdx) => {
+                    flower.builtPetals.push(generatePetalStructure(fCfg, pCfg, pIdx, rng));
+                });
+
+                // Generate 6 slender curved stamens with glowing anthers
+                const stamenCount = 6;
+                for (let s = 0; s < stamenCount; s++) {
+                    const t = (s / (stamenCount - 1)) - 0.5;
+                    const sAngle = fCfg.stamenAngle + t * fCfg.stamenSpread + (rng() - 0.5) * 0.12;
+                    const sLen = (88 + rng() * 26) * fCfg.scale;
+                    const bend = (rng() - 0.5) * 0.45;
+                    flower.stamens.push({
+                        angle: sAngle,
+                        length: sLen,
+                        bend: bend,
+                        antherAngle: sAngle + bend + 0.4 + (rng() - 0.5) * 0.5,
+                        antherSize: (7.5 + rng() * 3.0) * fCfg.scale,
+                        phase: rng() * Math.PI * 2
+                    });
+                }
+
+                bouquetData.flowers.push(flower);
+            });
+
+            // 5. Horizontal & Diagonal Silk-Thread Light Webs (signature coded light-stream effect in the screenshot)
+            // Spanning gently across the three blossoms
+            for (let i = 0; i < 68; i++) {
+                const y = -230 + (i / 68) * 440 + (rng() - 0.5) * 8;
+                const spanWidth = 110 + rng() * 140;
+                const centerX = -15 + Math.sin(y * 0.015) * 35 + (rng() - 0.5) * 40;
+                bouquetData.silkWebs.push({
+                    x1: centerX - spanWidth * 0.5,
+                    y1: y + (rng() - 0.5) * 14,
+                    x2: centerX + spanWidth * 0.5,
+                    y2: y + (rng() - 0.5) * 14,
+                    cpOffset: (rng() - 0.5) * 18,
+                    alpha: 0.06 + rng() * 0.14,
+                    speed: 0.4 + rng() * 0.8,
+                    phase: rng() * Math.PI * 2
+                });
+            }
+        }
+
+        /**
+         * Generates a pointed lily leaf or unopened bud structure with longitudinal silk fibers
+         * and fine edge hairs.
+         */
+        function generateBladeStructure(cfg, rng, isLeaf) {
+            const fibers = [];
+            const numFibers = isLeaf ? 34 : 52;
+            for (let i = 0; i < numFibers; i++) {
+                const u = (i / (numFibers - 1)) * 2 - 1; // -1 to 1 across blade width
+                fibers.push({
+                    u,
+                    jitter: (rng() - 0.5) * 0.08,
+                    brightness: 0.4 + rng() * 0.6,
+                    lenRatio: 0.88 + rng() * 0.12
+                });
+            }
+
+            const freckles = [];
+            if (!isLeaf) {
+                for (let i = 0; i < 45; i++) {
+                    const t = 0.15 + rng() * 0.72;
+                    const maxW = Math.sin(t * Math.PI) * 0.75;
+                    freckles.push({
+                        t,
+                        u: (rng() * 2 - 1) * maxW,
+                        r: 0.9 + rng() * 1.4
+                    });
+                }
+            }
+
+            const cilia = [];
+            const numCilia = isLeaf ? 48 : 76;
+            for (let i = 0; i < numCilia; i++) {
+                const side = i % 2 === 0 ? 1 : -1;
+                const t = 0.08 + rng() * 0.90;
+                cilia.push({
+                    side,
+                    t,
+                    len: (3.5 + rng() * 7.5),
+                    angleOffset: (rng() - 0.5) * 0.5,
+                    phase: rng() * Math.PI * 2
+                });
+            }
+
+            return { ...cfg, fibers, freckles, cilia };
+        }
+
+        /**
+         * Generates a complete Stargazer Lily petal with:
+         * - 85 longitudinal silk-thread fibers from base throat to pointed wavy tip
+         * - Stippled luminous particle speckles
+         * - Characteristic dark crimson freckles concentrated in the lower/mid petal
+         * - 110 delicate glowing edge cilia (the furry white-pink halo aura in the screenshot)
+         */
+        function generatePetalStructure(flowerCfg, petalCfg, pIdx, rng) {
+            const fibers = [];
+            const numFibers = 86;
+
+            for (let i = 0; i < numFibers; i++) {
+                const u = (i / (numFibers - 1)) * 2 - 1; // -1 (left edge) to +1 (right edge)
+                fibers.push({
+                    u,
+                    waveFreq: 2.2 + rng() * 1.8,
+                    waveAmp: (0.03 + rng() * 0.05) * Math.abs(u),
+                    wavePhase: rng() * Math.PI * 2,
+                    tone: rng(),
+                    lenScale: 0.92 + rng() * 0.08
+                });
+            }
+
+            // Stippled glowing dots along petal surface for the textured "coded particle" look
+            const stipples = [];
+            const numStipples = 165;
+            for (let i = 0; i < numStipples; i++) {
+                const t = Math.pow(rng(), 0.78); // slightly denser toward outer half
+                const u = (rng() * 2 - 1) * 0.94;
+                stipples.push({
+                    t,
+                    u,
+                    size: 0.65 + rng() * 1.35,
+                    isHighlight: rng() > 0.72,
+                    isThroat: t < 0.36 && Math.abs(u) < 0.45
+                });
+            }
+
+            // Dark Stargazer spots/freckles along inner throat & mid-rib
+            const freckles = [];
+            const numFreckles = 42;
+            for (let i = 0; i < numFreckles; i++) {
+                const t = 0.14 + rng() * 0.56;
+                const u = (rng() * 2 - 1) * 0.68;
+                freckles.push({
+                    t,
+                    u,
+                    rx: 1.0 + rng() * 1.5,
+                    ry: 1.4 + rng() * 2.2,
+                    rot: (rng() - 0.5) * 0.6
+                });
+            }
+
+            // Fuzzy luminous edge cilia (radiating hairs along the ruffled petal borders)
+            const cilia = [];
+            const numCilia = 120;
+            for (let i = 0; i < numCilia; i++) {
+                const side = i % 2 === 0 ? 1 : -1;
+                const t = 0.06 + rng() * 0.93;
+                // Longer, denser fuzz along the ruffled upper/outer edges
+                const edgeBoost = Math.sin(t * Math.PI);
+                cilia.push({
+                    side,
+                    t,
+                    baseLen: (5.5 + rng() * 11.5) * (0.55 + 0.65 * edgeBoost),
+                    angleJitter: (rng() - 0.5) * 0.55,
+                    alpha: 0.25 + rng() * 0.55,
+                    phase: rng() * Math.PI * 2,
+                    // Current interactive displacement
+                    dispX: 0,
+                    dispY: 0
+                });
+            }
+
+            return {
+                ...petalCfg,
+                pIdx,
+                fibers,
+                stipples,
+                freckles,
+                cilia
+            };
+        }
+
+        /**
+         * Evaluates a 2D point on a lily petal in local flower space.
+         * t: [0..1] from flower center to petal tip
+         * u: [-1..1] across petal width (with ruffled margin wave & natural lily recurve)
+         */
+        function evaluatePetalPoint(petal, flowerScale, t, u, time, swayOffset) {
+            const len = petal.len * flowerScale;
+            const maxW = petal.width * flowerScale;
+
+            // Realistic Stargazer lily petal silhouette: narrow claw at base, broad undulating blade, sharply tapered recurved tip
+            const widthEnvelope = Math.sin(Math.pow(t, 0.68) * Math.PI) * (1 - 0.14 * Math.pow(t, 2.6));
+            // Multi-frequency organic ruffled margin wave
+            const ruffle = (Math.sin(t * 15 + petal.pIdx * 1.9) * 0.075 + Math.cos(t * 9 - petal.pIdx) * 0.035)
+                * Math.sin(t * Math.PI) * Math.pow(Math.abs(u), 0.75);
+
+            // Natural 3D perspective foreshortening & recurve near the petal tip
+            const recurveForeshorten = t > 0.72 ? Math.pow((t - 0.72) / 0.28, 2) * 0.085 * len : 0;
+            const localX = t * len - recurveForeshorten;
+
+            // Midrib gracefully curves sideways + subtle breeze sway + natural tip curl
+            const tipCurl = t > 0.68 ? Math.pow((t - 0.68) / 0.32, 2.2) * (petal.curve >= 0 ? 1 : -1) * 14 * flowerScale : 0;
+            const curveBend = Math.pow(t, 1.8) * (petal.curve + swayOffset * 0.08) * len + tipCurl;
+            const lateralOffset = u * maxW * (widthEnvelope + ruffle);
+            const localY = curveBend + lateralOffset;
+
+            // Rotate by petal angle
+            const cosA = Math.cos(petal.angle);
+            const sinA = Math.sin(petal.angle);
+            return {
+                x: localX * cosA - localY * sinA,
+                y: localX * sinA + localY * cosA
+            };
+        }
+
+        /**
+         * Evaluates a point along a cubic bezier curve
+         */
+        function cubicBezier(p0, p1, p2, p3, t) {
+            const mt = 1 - t;
+            const mt2 = mt * mt;
+            const t2 = t * t;
+            return {
+                x: mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
+                y: mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y
+            };
+        }
+
+        /**
+         * Renders the rich, dense silk-fiber & stippled body of the bouquet onto an offscreen canvas.
+         * During the initial bloom animation, this updates progressively as `bloomProgress` advances.
+         * Once fully bloomed, the offscreen canvas acts as a high-res cached texture that smoothly
+         * sways and breathes on the main canvas at 60fps while dynamic cilia & silk webs animate live!
+         */
+        function renderBouquetBodyToBuffer(progress) {
+            bodyCtx.clearRect(0, 0, width * dpr, height * dpr);
+            bodyCtx.save();
+            bodyCtx.scale(dpr, dpr);
+            bodyCtx.translate(bouquetCenterX, bouquetCenterY);
+            bodyCtx.scale(bouquetScale, bouquetScale);
+
+            const stemProgress = Math.min(1, progress * 1.65);
+
+            // 1. Render Fibrous Emerald Stems
+            bouquetData.stems.forEach(stem => {
+                if (stemProgress <= 0.01) return;
+                const steps = 42;
+                const maxStep = Math.floor(steps * stemProgress);
+
+                // Multi-strand fibrous stem lines
+                for (let strand = -3; strand <= 3; strand++) {
+                    bodyCtx.beginPath();
+                    for (let i = 0; i <= maxStep; i++) {
+                        const t = i / steps;
+                        const pt = cubicBezier(stem.p0, stem.p1, stem.p2, stem.p3, t);
+                        const taper = 1 - t * 0.32;
+                        const offsetX = (strand / 3) * (stem.thickness * 0.5) * taper;
+                        if (i === 0) bodyCtx.moveTo(pt.x + offsetX, pt.y);
+                        else bodyCtx.lineTo(pt.x + offsetX, pt.y);
+                    }
+                    if (Math.abs(strand) === 3) {
+                        bodyCtx.strokeStyle = palette.stemLight;
+                        bodyCtx.globalAlpha = 0.35;
+                        bodyCtx.lineWidth = 0.7;
+                    } else if (strand === 0) {
+                        bodyCtx.strokeStyle = palette.stemMid;
+                        bodyCtx.globalAlpha = 0.85;
+                        bodyCtx.lineWidth = 2.0;
+                    } else {
+                        bodyCtx.strokeStyle = palette.stemDark;
+                        bodyCtx.globalAlpha = 0.9;
+                        bodyCtx.lineWidth = 1.6;
+                    }
+                    bodyCtx.stroke();
+                }
+            });
+
+            // 2. Render Pointed Leaves & Buds
+            const leafProgress = Math.max(0, Math.min(1, (progress - 0.15) * 1.45));
+            if (leafProgress > 0.01) {
+                bouquetData.leaves.forEach(leaf => drawFibrousBlade(bodyCtx, leaf, leafProgress, true));
+                bouquetData.buds.forEach(bud => drawFibrousBlade(bodyCtx, bud, leafProgress, false));
+            }
+
+            // 3. Render the 3 Stargazer Lily Blossoms (Layer 0 back petals first, then Layer 1 front petals)
+            // Draw back-to-front order: Top-Left (0), Bottom-Left (2), Center-Right (1)
+            const drawOrder = [bouquetData.flowers[0], bouquetData.flowers[2], bouquetData.flowers[1]];
+
+            drawOrder.forEach(flower => {
+                const fProg = Math.max(0, Math.min(1, (progress - flower.bloomDelay) / (1 - flower.bloomDelay)));
+                if (fProg <= 0.01) return;
+
+                // Ease out cubic for graceful petal unfurling
+                const easeProg = 1 - Math.pow(1 - fProg, 3);
+
+                bodyCtx.save();
+                bodyCtx.translate(flower.x, flower.y);
+                bodyCtx.rotate(flower.rotation);
+
+                // Sort petals so layer 0 draws behind layer 1
+                const sortedPetals = [...flower.builtPetals].sort((a, b) => a.layer - b.layer);
+
+                sortedPetals.forEach(petal => {
+                    drawFibrousPetal(bodyCtx, flower, petal, easeProg);
+                });
+
+                // Draw glowing chartreuse-green lily throat core with additive neon bloom
+                if (easeProg > 0.18) {
+                    const throatAlpha = Math.min(1, (easeProg - 0.18) * 1.4);
+                    const throatR = 24 * flower.scale * easeProg;
+                    const grad = bodyCtx.createRadialGradient(0, 0, 1, 0, 0, throatR);
+                    grad.addColorStop(0, palette.throatGlow);
+                    grad.addColorStop(0.55, palette.throatCore);
+                    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+                    bodyCtx.save();
+                    bodyCtx.globalCompositeOperation = 'lighter';
+                    bodyCtx.globalAlpha = throatAlpha * 0.88;
+                    bodyCtx.fillStyle = grad;
+                    bodyCtx.beginPath();
+                    bodyCtx.arc(0, 0, throatR, 0, Math.PI * 2);
+                    bodyCtx.fill();
+
+                    // Neon chartreuse midrib veins radiating into each petal
+                    bodyCtx.strokeStyle = palette.throatGlow;
+                    bodyCtx.lineWidth = 1.15 * flower.scale;
+                    bodyCtx.globalAlpha = throatAlpha * 0.65;
+                    petalLoop: for (let p = 0; p < flower.builtPetals.length; p++) {
+                        const pet = flower.builtPetals[p];
+                        bodyCtx.beginPath();
+                        const veinSteps = 12;
+                        for (let s = 0; s <= veinSteps; s++) {
+                            const vt = (s / veinSteps) * 0.36 * easeProg;
+                            const vpt = evaluatePetalPoint(pet, flower.scale, vt, 0, 0, 0);
+                            if (s === 0) bodyCtx.moveTo(vpt.x, vpt.y);
+                            else bodyCtx.lineTo(vpt.x, vpt.y);
+                        }
+                        bodyCtx.stroke();
+                    }
+                    bodyCtx.restore();
+                }
+
+                bodyCtx.restore();
+            });
+
+            bodyCtx.restore();
+        }
+
+        /**
+         * Draws a fibrous pointed lily leaf or unopened lily bud onto the offscreen buffer.
+         */
+        function drawFibrousBlade(targetCtx, blade, progress, isLeaf) {
+            const effLen = blade.len * progress;
+            const cosA = Math.cos(blade.angle);
+            const sinA = Math.sin(blade.angle);
+
+            const evalBladePt = (t, u) => {
+                const dist = t * effLen;
+                const env = isLeaf
+                    ? Math.sin(Math.pow(t, 0.72) * Math.PI) * (1 - 0.1 * t)
+                    : Math.sin(t * Math.PI) * 0.92;
+                const arch = Math.pow(t, 1.7) * (isLeaf ? 14 : 6);
+                const lat = u * blade.width * 0.5 * env + arch;
+                return {
+                    x: blade.x + dist * cosA - lat * sinA,
+                    y: blade.y + dist * sinA + lat * cosA
+                };
+            };
+
+            targetCtx.save();
+
+            // Subtle base fill for depth
+            targetCtx.beginPath();
+            const steps = 18;
+            for (let i = 0; i <= steps; i++) {
+                const pt = evalBladePt(i / steps, -1);
+                if (i === 0) targetCtx.moveTo(pt.x, pt.y);
+                else targetCtx.lineTo(pt.x, pt.y);
+            }
+            for (let i = steps; i >= 0; i--) {
+                const pt = evalBladePt(i / steps, 1);
+                targetCtx.lineTo(pt.x, pt.y);
+            }
+            targetCtx.closePath();
+            targetCtx.fillStyle = isLeaf ? palette.stemDark : palette.petalBase;
+            targetCtx.globalAlpha = 0.45 * progress;
+            targetCtx.fill();
+
+            // Longitudinal silk threads
+            blade.fibers.forEach(fib => {
+                targetCtx.beginPath();
+                const segs = 16;
+                for (let s = 0; s <= segs; s++) {
+                    const t = (s / segs) * fib.lenRatio;
+                    const u = fib.u + Math.sin(t * Math.PI * 2) * fib.jitter;
+                    const pt = evalBladePt(t, u);
+                    if (s === 0) targetCtx.moveTo(pt.x, pt.y);
+                    else targetCtx.lineTo(pt.x, pt.y);
+                }
+                if (isLeaf) {
+                    targetCtx.strokeStyle = Math.abs(fib.u) < 0.18 ? palette.stemLight : palette.stemMid;
+                } else {
+                    targetCtx.strokeStyle = blade.tint === 'green' ? palette.throatCore : palette.petalBright;
+                }
+                targetCtx.globalAlpha = 0.25 + fib.brightness * 0.35;
+                targetCtx.lineWidth = Math.abs(fib.u) < 0.12 ? 1.3 : 0.85;
+                targetCtx.stroke();
+            });
+
+            // Bud freckles if present
+            if (blade.freckles && blade.freckles.length > 0) {
+                targetCtx.fillStyle = palette.freckle;
+                blade.freckles.forEach(fr => {
+                    if (fr.t > progress) return;
+                    const pt = evalBladePt(fr.t, fr.u);
+                    targetCtx.globalAlpha = 0.75;
+                    targetCtx.beginPath();
+                    targetCtx.arc(pt.x, pt.y, fr.r, 0, Math.PI * 2);
+                    targetCtx.fill();
+                });
+            }
+
+            // Luminous neon edge cilia along bud/leaf borders
+            targetCtx.save();
+            targetCtx.globalCompositeOperation = 'lighter';
+            blade.cilia.forEach(c => {
+                if (c.t > progress) return;
+                const pt = evalBladePt(c.t, c.side);
+                const perpAngle = blade.angle + c.side * (Math.PI * 0.5) + c.angleOffset;
+                const cLen = c.len * progress;
+                targetCtx.strokeStyle = isLeaf ? palette.throatGlow : palette.haloEdge + '0.45)';
+                targetCtx.globalAlpha = 0.32;
+                targetCtx.lineWidth = 0.75;
+                targetCtx.beginPath();
+                targetCtx.moveTo(pt.x, pt.y);
+                targetCtx.lineTo(pt.x + Math.cos(perpAngle) * cLen, pt.y + Math.sin(perpAngle) * cLen);
+                targetCtx.stroke();
+            });
+            targetCtx.restore();
+
+            targetCtx.restore();
+        }
+
+        /**
+         * Draws a full Stargazer Lily petal with realistic 3D depth shading, fluted midrib,
+         * dense longitudinal silk fibers, stippled highlights, dark freckles, and neon edge halo.
+         */
+        function drawFibrousPetal(targetCtx, flower, petal, progress) {
+            const effProgress = Math.min(1, progress * 1.15);
+            if (effProgress <= 0.02) return;
+
+            targetCtx.save();
+
+            // 1. Soft 3D botanical base shape with radial color depth
+            targetCtx.beginPath();
+            const edgeSteps = 26;
+            for (let i = 0; i <= edgeSteps; i++) {
+                const t = (i / edgeSteps) * effProgress;
+                const pt = evaluatePetalPoint(petal, flower.scale, t, -1, 0, 0);
+                if (i === 0) targetCtx.moveTo(pt.x, pt.y);
+                else targetCtx.lineTo(pt.x, pt.y);
+            }
+            for (let i = edgeSteps; i >= 0; i--) {
+                const t = (i / edgeSteps) * effProgress;
+                const pt = evaluatePetalPoint(petal, flower.scale, t, 1, 0, 0);
+                targetCtx.lineTo(pt.x, pt.y);
+            }
+            targetCtx.closePath();
+
+            const tipPt = evaluatePetalPoint(petal, flower.scale, petal.len * flower.scale * effProgress > 0 ? effProgress : 0.1, 0, 0, 0);
+            const petalGrad = targetCtx.createLinearGradient(0, 0, tipPt.x, tipPt.y);
+            petalGrad.addColorStop(0, palette.petalBase);
+            petalGrad.addColorStop(0.32, palette.petalMid);
+            petalGrad.addColorStop(0.78, palette.petalBright);
+            petalGrad.addColorStop(1, palette.petalHighlight);
+
+            targetCtx.fillStyle = petalGrad;
+            targetCtx.globalAlpha = 0.62 * effProgress;
+            targetCtx.fill();
+
+            // 2. Dense longitudinal silk threads weaving from base to tip
+            const fiberSteps = 22;
+            petal.fibers.forEach(fib => {
+                const maxStep = Math.max(1, Math.floor(fiberSteps * effProgress));
+                targetCtx.beginPath();
+                for (let s = 0; s <= maxStep; s++) {
+                    const t = (s / fiberSteps) * effProgress * fib.lenScale;
+                    const uWave = fib.u + Math.sin(t * Math.PI * fib.waveFreq + fib.wavePhase) * fib.waveAmp;
+                    const clampedU = Math.max(-1.02, Math.min(1.02, uWave));
+                    const pt = evaluatePetalPoint(petal, flower.scale, t, clampedU, 0, 0);
+                    if (s === 0) targetCtx.moveTo(pt.x, pt.y);
+                    else targetCtx.lineTo(pt.x, pt.y);
+                }
+
+                // Choose thread color based on position and tone
+                if (Math.abs(fib.u) < 0.14) {
+                    targetCtx.strokeStyle = palette.petalHighlight;
+                    targetCtx.globalAlpha = 0.42;
+                    targetCtx.lineWidth = 1.15 * flower.scale;
+                } else if (fib.tone > 0.76) {
+                    targetCtx.strokeStyle = palette.petalHighlight;
+                    targetCtx.globalAlpha = 0.34;
+                    targetCtx.lineWidth = 0.8 * flower.scale;
+                } else if (fib.tone > 0.35) {
+                    targetCtx.strokeStyle = palette.petalBright;
+                    targetCtx.globalAlpha = 0.38;
+                    targetCtx.lineWidth = 0.9 * flower.scale;
+                } else {
+                    targetCtx.strokeStyle = palette.petalBase;
+                    targetCtx.globalAlpha = 0.45;
+                    targetCtx.lineWidth = 0.95 * flower.scale;
+                }
+                targetCtx.stroke();
+            });
+
+            // 3. Stippled light-painting speckles across the petal surface
+            targetCtx.save();
+            targetCtx.globalCompositeOperation = 'lighter';
+            petal.stipples.forEach(st => {
+                if (st.t > effProgress) return;
+                const pt = evaluatePetalPoint(petal, flower.scale, st.t, st.u, 0, 0);
+                if (st.isThroat) {
+                    targetCtx.fillStyle = palette.throatGlow;
+                    targetCtx.globalAlpha = 0.55;
+                } else if (st.isHighlight) {
+                    targetCtx.fillStyle = palette.petalHighlight;
+                    targetCtx.globalAlpha = 0.48;
+                } else {
+                    targetCtx.fillStyle = palette.petalBright;
+                    targetCtx.globalAlpha = 0.32;
+                }
+                targetCtx.beginPath();
+                targetCtx.arc(pt.x, pt.y, st.size * flower.scale, 0, Math.PI * 2);
+                targetCtx.fill();
+            });
+            targetCtx.restore();
+
+            // 4. Characteristic dark Stargazer freckles
+            targetCtx.fillStyle = palette.freckle;
+            petal.freckles.forEach(fr => {
+                if (fr.t > effProgress) return;
+                const pt = evaluatePetalPoint(petal, flower.scale, fr.t, fr.u, 0, 0);
+                targetCtx.save();
+                targetCtx.translate(pt.x, pt.y);
+                targetCtx.rotate(petal.angle + fr.rot);
+                targetCtx.globalAlpha = 0.72;
+                targetCtx.beginPath();
+                targetCtx.ellipse(0, 0, fr.rx * flower.scale, fr.ry * flower.scale, 0, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.restore();
+            });
+
+            // 5. Luminous neon-lit rim and fuzzy edge cilia
+            targetCtx.save();
+            targetCtx.globalCompositeOperation = 'lighter';
+            petal.cilia.forEach(c => {
+                if (c.t > effProgress) return;
+                const pt = evaluatePetalPoint(petal, flower.scale, c.t, c.side, 0, 0);
+                const normalAngle = petal.angle + c.side * (Math.PI * 0.5) + c.angleJitter;
+                const len = c.baseLen * flower.scale * effProgress;
+                targetCtx.strokeStyle = palette.haloEdge + (c.alpha * 0.65).toFixed(2) + ')';
+                targetCtx.lineWidth = 0.85 * flower.scale;
+                targetCtx.beginPath();
+                targetCtx.moveTo(pt.x, pt.y);
+                targetCtx.lineTo(pt.x + Math.cos(normalAngle) * len, pt.y + Math.sin(normalAngle) * len);
+                targetCtx.stroke();
+            });
+            targetCtx.restore();
+
+            targetCtx.restore();
+        }
+
+        /**
+         * Renders live dynamic elements each frame:
+         * - Gentle breeze sway of the cached fibrous bouquet
+         * - Animated horizontal/diagonal silk light-webs across the flowers
+         * - Interactive fuzzy cilia & glowing stamens/anthers responding to pointer proximity
+         * - Floating golden/neon pollen motes
+         */
+        function renderDynamicLayer(timeSec, progress) {
+            const swayAngle = Math.sin(timeSec * 0.95) * 0.014 + Math.cos(timeSec * 0.45) * 0.006;
+            const swayY = Math.sin(timeSec * 1.1) * 3.5;
+
+            ctx.save();
+            ctx.translate(bouquetCenterX, bouquetCenterY + swayY);
+            ctx.rotate(swayAngle);
+
+            // Draw the offscreen fibrous bouquet buffer with smooth breathing
+            if (bodyCanvas.width > 0 && bodyCanvas.height > 0) {
+                const breathe = 1 + Math.sin(timeSec * 1.35) * 0.008;
+                ctx.save();
+                ctx.scale(breathe, breathe);
+                ctx.drawImage(
+                    bodyCanvas,
+                    -bouquetCenterX,
+                    -bouquetCenterY,
+                    width,
+                    height
+                );
+                ctx.restore();
+            }
+
+            ctx.scale(bouquetScale, bouquetScale);
+
+            // Convert pointer into bouquet-local coordinates for interactive cilia & particles
+            const cosS = Math.cos(-swayAngle);
+            const sinS = Math.sin(-swayAngle);
+            const rawDx = (pointer.x - bouquetCenterX) / bouquetScale;
+            const rawDy = (pointer.y - (bouquetCenterY + swayY)) / bouquetScale;
+            const localPtrX = rawDx * cosS - rawDy * sinS;
+            const localPtrY = rawDx * sinS + rawDy * cosS;
+
+            // 1. Subtle glowing silk-thread webs spanning across the flowers
+            if (progress > 0.25) {
+                const webAlphaScale = Math.min(1, (progress - 0.25) / 0.75);
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                bouquetData.silkWebs.forEach(web => {
+                    const drift = Math.sin(timeSec * web.speed + web.phase) * 6;
+                    const midX = (web.x1 + web.x2) * 0.5;
+                    const midY = (web.y1 + web.y2) * 0.5 + web.cpOffset + drift;
+
+                    ctx.strokeStyle = palette.webThread + (web.alpha * webAlphaScale).toFixed(3) + ')';
+                    ctx.lineWidth = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(web.x1 + drift * 0.4, web.y1);
+                    ctx.quadraticCurveTo(midX, midY, web.x2 - drift * 0.4, web.y2);
+                    ctx.stroke();
+                });
+                ctx.restore();
+            }
+
+            // 2. Interactive fuzzy halo cilia & glowing stamens/anthers on each flower
+            bouquetData.flowers.forEach(flower => {
+                const fProg = Math.max(0, Math.min(1, (progress - flower.bloomDelay) / (1 - flower.bloomDelay)));
+                if (fProg <= 0.15) return;
+                const easeProg = 1 - Math.pow(1 - fProg, 3);
+
+                ctx.save();
+                ctx.translate(flower.x, flower.y);
+                ctx.rotate(flower.rotation);
+
+                const fPtrX = localPtrX - flower.x;
+                const fPtrY = localPtrY - flower.y;
+                const fCos = Math.cos(-flower.rotation);
+                const fSin = Math.sin(-flower.rotation);
+                const pX = fPtrX * fCos - fPtrY * fSin;
+                const pY = fPtrX * fSin + fPtrY * fCos;
+
+                // Interactive cilia along petal edges when cursor/touch passes nearby
+                if (pointer.active) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    flower.builtPetals.forEach(petal => {
+                        petal.cilia.forEach(c => {
+                            if (c.t > easeProg) return;
+                            const pt = evaluatePetalPoint(petal, flower.scale, c.t, c.side, timeSec, 0);
+                            const dx = pt.x - pX;
+                            const dy = pt.y - pY;
+                            const dist = Math.hypot(dx, dy);
+                            const radius = 52;
+
+                            if (dist < radius && dist > 0.001) {
+                                const strength = Math.pow(1 - dist / radius, 1.5);
+                                const pushX = (dx / dist) * strength * 12;
+                                const pushY = (dy / dist) * strength * 12;
+                                const normalAngle = petal.angle + c.side * (Math.PI * 0.5) + c.angleJitter;
+                                const tipX = pt.x + Math.cos(normalAngle) * (c.baseLen * 1.45 * flower.scale) + pushX;
+                                const tipY = pt.y + Math.sin(normalAngle) * (c.baseLen * 1.45 * flower.scale) + pushY;
+
+                                ctx.strokeStyle = palette.ciliaColor + (0.35 + strength * 0.6).toFixed(2) + ')';
+                                ctx.lineWidth = (0.9 + strength * 0.9) * flower.scale;
+                                ctx.beginPath();
+                                ctx.moveTo(pt.x, pt.y);
+                                ctx.lineTo(tipX, tipY);
+                                ctx.stroke();
+                            }
+                        });
+                    });
+                    ctx.restore();
+                }
+
+                // Curved lime filaments and glowing golden-orange anthers
+                if (easeProg > 0.3) {
+                    const stProg = Math.min(1, (easeProg - 0.3) / 0.7);
+                    flower.stamens.forEach(st => {
+                        const sSway = Math.sin(timeSec * 1.8 + st.phase) * 0.06;
+                        const sAngle = st.angle + sSway;
+                        const sLen = st.length * stProg;
+
+                        const startX = 0;
+                        const startY = 0;
+                        const ctrlX = Math.cos(sAngle + st.bend * 0.6) * (sLen * 0.55);
+                        const ctrlY = Math.sin(sAngle + st.bend * 0.6) * (sLen * 0.55);
+                        const endX = Math.cos(sAngle + st.bend) * sLen;
+                        const endY = Math.sin(sAngle + st.bend) * sLen;
+
+                        // Slender filament strand
+                        ctx.save();
+                        ctx.globalCompositeOperation = 'lighter';
+                        ctx.strokeStyle = palette.filament;
+                        ctx.globalAlpha = 0.72 * stProg;
+                        ctx.lineWidth = 1.45 * flower.scale;
+                        ctx.beginPath();
+                        ctx.moveTo(startX, startY);
+                        ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+                        ctx.stroke();
+
+                        // Glowing pollen-dusted anther capsule at filament tip
+                        if (stProg > 0.45) {
+                            const pulse = 0.85 + Math.sin(timeSec * 3.2 + st.phase) * 0.15;
+                            const aSize = st.antherSize * pulse;
+
+                            const glowGrad = ctx.createRadialGradient(endX, endY, 0.5, endX, endY, aSize * 2.4);
+                            glowGrad.addColorStop(0, palette.antherGlow);
+                            glowGrad.addColorStop(0.45, palette.anther);
+                            glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+                            ctx.fillStyle = glowGrad;
+                            ctx.globalAlpha = 0.85 * stProg;
+                            ctx.beginPath();
+                            ctx.arc(endX, endY, aSize * 2.4, 0, Math.PI * 2);
+                            ctx.fill();
+
+                            ctx.save();
+                            ctx.translate(endX, endY);
+                            ctx.rotate(st.antherAngle + sSway);
+                            ctx.fillStyle = palette.anther;
+                            ctx.globalAlpha = 0.95 * stProg;
+                            ctx.beginPath();
+                            ctx.ellipse(0, 0, aSize * 1.15, aSize * 0.52, 0, 0, Math.PI * 2);
+                            ctx.fill();
+
+                            // Bright pollen highlight along anther ridge
+                            ctx.fillStyle = palette.antherGlow;
+                            ctx.beginPath();
+                            ctx.ellipse(0, -aSize * 0.12, aSize * 0.85, aSize * 0.22, 0, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.restore();
+                        }
+                        ctx.restore();
+                    });
+                }
+
+                ctx.restore();
+            });
+
+            // 3. Ambient & cursor-spawned floating pollen sparkles
+            updateAndDrawParticles(timeSec);
+
+            ctx.restore();
+        }
+
+        /**
+         * Spawns delicate floating pollen motes near the bouquet or active pointer.
+         */
+        function spawnPollen(x, y, count = 1) {
+            for (let i = 0; i < count; i++) {
+                if (particles.length > 140) particles.shift();
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 0.18 + Math.random() * 0.55;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 0.22,
+                    size: 1.0 + Math.random() * 1.8,
+                    life: 1.0,
+                    decay: 0.006 + Math.random() * 0.009,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function updateAndDrawParticles(timeSec) {
+            // Gentle spontaneous ambient pollen drift
+            if (Math.random() < 0.22 && bloomProgress > 0.4) {
+                const rx = (Math.random() - 0.5) * 220;
+                const ry = -210 + Math.random() * 340;
+                spawnPollen(rx, ry, 1);
+            }
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx + Math.sin(timeSec * 1.6 + p.phase) * 0.14;
+                p.y += p.vy;
+                p.life -= p.decay;
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                const twinkle = 0.65 + 0.35 * Math.sin(timeSec * 6 + p.phase);
+                ctx.fillStyle = palette.pollen;
+                ctx.globalAlpha = Math.max(0, p.life * twinkle * 0.85);
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        /**
+         * Main animation loop.
+         */
+        function animate(now) {
+            try {
+                if (!now) now = performance.now();
+                const timeSec = now * 0.001;
+
+                // Update bloom progress
+                if (bloomProgress < 1) {
+                    const elapsed = now - bloomStartTime;
+                    bloomProgress = Math.min(1, Math.max(0, elapsed / BLOOM_DURATION));
+
+                    // Re-bake offscreen fibrous buffer in smooth discrete steps during bloom
+                    const step = Math.floor(bloomProgress * 65);
+                    if (step !== lastBakedStep || bloomProgress >= 1) {
+                        lastBakedStep = step;
+                        renderBouquetBodyToBuffer(bloomProgress);
+                    }
+                }
+
+                // Clear background with deep obsidian light-painting canvas tone
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = palette.bg;
+                ctx.fillRect(0, 0, width, height);
+
+                // Subtle radial vignette glow behind the bouquet
+                const bgGlow = ctx.createRadialGradient(
+                    bouquetCenterX,
+                    bouquetCenterY - 25 * bouquetScale,
+                    10,
+                    bouquetCenterX,
+                    bouquetCenterY,
+                    Math.max(width, height) * 0.52
+                );
+                bgGlow.addColorStop(0, 'rgba(190, 24, 93, 0.07)');
+                bgGlow.addColorStop(0.55, 'rgba(20, 10, 35, 0.04)');
+                bgGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = bgGlow;
+                ctx.fillRect(0, 0, width, height);
+
+                // Render dynamic sway, silk webs, interactive cilia, stamens, and pollen
+                renderDynamicLayer(timeSec, bloomProgress);
+            } catch (err) {
+                console.error('Render loop error:', err);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        /**
+         * Resizes canvases to match viewport and recalculates responsive bouquet framing.
+         */
+        function handleResize() {
+            width = window.innerWidth || document.documentElement.clientWidth || 800;
+            height = window.innerHeight || document.documentElement.clientHeight || 600;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            bodyCanvas.width = Math.floor(width * dpr);
+            bodyCanvas.height = Math.floor(height * dpr);
+
+            // Responsive bouquet scale and placement so flowers never collide with top/mobile caption or bottom bar
+            const isMobile = width < 640;
+            const minDim = Math.min(width, height * 0.86);
+            bouquetScale = Math.max(0.46, Math.min(1.18, minDim / 640));
+
+            bouquetCenterX = isMobile ? width * 0.5 : width * 0.52;
+            bouquetCenterY = isMobile
+                ? height * 0.52 + 28 * bouquetScale
+                : height * 0.49;
+
+            lastBakedStep = -1;
+            renderBouquetBodyToBuffer(bloomProgress);
+        }
+
+        /**
+         * Triggers a fresh bloom animation from start.
+         */
+        function triggerRebloom() {
+            bloomProgress = 0;
+            lastBakedStep = -1;
+            bloomStartTime = performance.now();
+            renderBouquetBodyToBuffer(0);
+        }
+
+        /**
+         * Updates active color palette and re-renders the fibrous bouquet buffer.
+         */
+        function setPalette(key) {
+            if (!PALETTES[key]) return;
+            currentPaletteKey = key;
+            palette = PALETTES[key];
+
+            document.querySelectorAll('.palette-btn').forEach(btn => {
+                const isSelected = btn.getAttribute('data-palette') === key;
+                btn.classList.toggle('ring-2', isSelected);
+                btn.classList.toggle('ring-white', isSelected);
+                btn.classList.toggle('scale-110', isSelected);
+                btn.classList.toggle('opacity-70', !isSelected);
+            });
+
+            lastBakedStep = -1;
+            renderBouquetBodyToBuffer(bloomProgress);
+        }
+
+        // Pointer & Touch Event Listeners for interactive cilia & pollen
+        function updatePointerPosition(clientX, clientY, now = performance.now()) {
+            const dx = clientX - pointer.x;
+            const dy = clientY - pointer.y;
+            pointer.vx = dx;
+            pointer.vy = dy;
+            pointer.x = clientX;
+            pointer.y = clientY;
+            pointer.active = true;
+
+            if (now - pointer.lastSpawn > 35 && Math.hypot(dx, dy) > 4) {
+                pointer.lastSpawn = now;
+                const px = (clientX - bouquetCenterX) / bouquetScale;
+                const py = (clientY - bouquetCenterY) / bouquetScale;
+                spawnPollen(px, py, 2);
+            }
+        }
+
+        canvas.addEventListener('pointermove', (e) => {
+            updatePointerPosition(e.clientX, e.clientY);
+        }, { passive: true });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            updatePointerPosition(e.clientX, e.clientY);
+            const px = (e.clientX - bouquetCenterX) / bouquetScale;
+            const py = (e.clientY - bouquetCenterY) / bouquetScale;
+            spawnPollen(px, py, 8);
+        }, { passive: true });
+
+        canvas.addEventListener('pointerleave', () => {
+            pointer.active = false;
+            pointer.x = -9999;
+            pointer.y = -9999;
+        }, { passive: true });
+
+        // UI Controls Setup
+        document.getElementById('rebloomBtn').addEventListener('click', triggerRebloom);
+
+        document.querySelectorAll('.palette-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                setPalette(btn.getAttribute('data-palette'));
+            });
+        });
+
+        const captionContainer = document.getElementById('captionContainer');
+        const captionText = document.getElementById('captionText');
+        let captionVisible = true;
+
+        document.getElementById('toggleCaptionBtn').addEventListener('click', () => {
+            captionVisible = !captionVisible;
+            captionContainer.classList.toggle('opacity-100', captionVisible);
+            captionContainer.classList.toggle('opacity-0', !captionVisible);
+        });
+
+        const modal = document.getElementById('customTextModal');
+        const textInput = document.getElementById('customTextInput');
+
+        document.getElementById('editCaptionBtn').addEventListener('click', () => {
+            const lines = captionText.innerText.split('\n').map(l => l.trim()).filter(Boolean);
+            textInput.value = lines.length ? lines.join('\n') : 'Who needs flowers?\nIf you can code them!';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            textInput.focus();
+        });
+
+        document.getElementById('cancelTextBtn').addEventListener('click', () => {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        });
+
+        document.getElementById('saveTextBtn').addEventListener('click', () => {
+            const raw = textInput.value.trim();
+            if (raw) {
+                const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+                const firstLine = formatCaptionWithRedHearts(lines[0] || '');
+                const secondLine = formatCaptionWithRedHearts(lines.slice(1).join(' '));
+                captionText.innerHTML = secondLine
+                    ? `${firstLine}<br><span class="italic font-normal text-white/90">${secondLine}</span>`
+                    : firstLine;
+                if (!captionVisible) {
+                    captionVisible = true;
+                    captionContainer.classList.remove('opacity-0');
+                    captionContainer.classList.add('opacity-100');
+                }
+            }
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        });
+
+        function formatCaptionWithRedHearts(str) {
+            return escapeHTML(str).replace(/(❤|♥|❤️)/g, '<span class="heart-red">$1</span>');
+        }
+
+        function escapeHTML(str) {
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        window.addEventListener('resize', handleResize);
+
+        function initApp() {
+            buildBouquetGeometry();
+            bloomStartTime = performance.now();
+            handleResize();
+            requestAnimationFrame(animate);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>
